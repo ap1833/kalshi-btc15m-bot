@@ -496,6 +496,14 @@ class Bot:
             payout = pos["filled"] if market["result"] == pos["side"] else 0.0
             self.broker.settle(self.state, cost, payout)
             self.state["pending"].remove(pos)
+            bp = Path("demo_burst.json")
+            if "demo-live" in str(self.state_file) and bp.exists():
+                try:
+                    _b = json.loads(bp.read_text())
+                    if pos["ticker"] in _b.get("tickers", []):
+                        self.state["day_start"] = round(self.state.get("day_start", 0) + (payout - cost), 2)
+                except Exception:
+                    pass
             self.save()
             self.equity_at = 0.0
             self.csv.write("SETTLED", ticker=pos["ticker"], side=pos["side"],
@@ -505,6 +513,18 @@ class Bot:
                            note=f"result={market['result']}")
 
     # ---- decisions
+    def _demo_burst_cfg(self):
+        if "demo-live" not in str(self.state_file): return None
+        bp = Path("demo_burst.json")
+        if not bp.exists(): return None
+        try:
+            cfg = json.loads(bp.read_text())
+            return None if time.time() >= cfg.get("expires_at", 0) else cfg
+        except Exception: return None
+
+    def _demo_burst_save(self, cfg):
+        Path("demo_burst.json").write_text(json.dumps(cfg, indent=2))
+
     def decide(self):
         now = time.time()
         minute = int(now // 60)
@@ -561,7 +581,9 @@ class Bot:
                 ev = p - price - fee_total(price, 1, self.fee_rate)
                 if (close_ts - now) > 660:
                     return skip(f'studying window ({int(close_ts - now)}s left)')
-                if ev >= adaptive_min_edge(self.csv) and p >= 0.55:
+                _bcfg = self._demo_burst_cfg()
+            _bok = (_bcfg is not None and (_bcfg.get("budget", 0) - _bcfg.get("spent", 0)) > 0.25 and ev >= 0.025 and p >= 0.52 and 0.25 <= price <= 0.65)
+            if (ev >= adaptive_min_edge(self.csv) and p >= 0.55) or _bok:
                     candidates.append((ev, side, p, price, quote))
                     break
         if not candidates:
@@ -575,7 +597,11 @@ class Bot:
         if streak < 2:
             return skip(f"confirming {side} ({streak}/3)", ev=round(ev, 4), price=price)
         available = self.broker.available(self.state, self.exchange_index)
-        budget = available * kelly_fraction(p, price)
+        _bcfg = self._demo_burst_cfg()
+        if _bcfg is not None:
+            budget = max(0.0, round(_bcfg.get("budget", 0) - _bcfg.get("spent", 0), 2))
+        else:
+            budget = available * kelly_fraction(p, price)
         count = math.floor(min(budget / (price + fee_total(price, 1, self.fee_rate)),
                                LIQUIDITY_FRACTION * quote["size"]))
         details = {"side": side, "bid": quote["bid"], "ask": quote["ask"],
