@@ -21,7 +21,8 @@ import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -48,7 +49,7 @@ CANCEL_SECONDS = 180              # cancel resting orders this long before close
 HALT_SECONDS = 24 * 3600
 LIQUIDITY_FRACTION = 0.25
 ORDER_PREFIX = "b15m-"
-LOG_FILE = Path("trades_log.csv")
+LOG_FILE = Path(os.getenv("TRADE_LOG", "trades_log.csv"))
 log = logging.getLogger("bot")
 
 
@@ -144,7 +145,7 @@ class LiveBroker:
         self.api = api
 
     def equity(self, state: dict) -> float:
-        d = self.api.request("GET", "/portfolio/balance")
+        d = self.api.request("GET", "/portfolio/balance", params={"exchange_index": 2})
         cash = float(d["balance_dollars"]) if "balance_dollars" in d else d["balance"] / 100
         return cash + d.get("portfolio_value", 0) / 100
 
@@ -176,7 +177,11 @@ class LiveBroker:
 
     def find(self, order: Order) -> dict | None:
         if order.order_id:
-            return self.api.request("GET", f"/portfolio/orders/{order.order_id}")["order"]
+            try:
+                return self.api.request("GET", f"/portfolio/orders/{order.order_id}")["order"]
+            except ApiError as e:
+                if "404" not in str(e):
+                    raise
         d = self.api.request("GET", "/portfolio/orders", params={"ticker": order.ticker})
         return next((o for o in d.get("orders", [])
                      if o.get("client_order_id") == order.client_id), None)
@@ -287,6 +292,20 @@ class PriceFeed(threading.Thread):
 
 
 # ---------------------------------------------------------------------- bot
+def adaptive_min_edge(csv_obj, base_edge=MIN_EDGE):
+    try:
+        target = csv_obj if isinstance(csv_obj, (str, Path)) else (
+            getattr(csv_obj, "path", None) or getattr(csv_obj, "file", None) or getattr(csv_obj, "filename", None)
+        )
+        if not target:
+            return base_edge
+        rows = [r.split(",") for r in Path(target).read_text().splitlines() if ",SETTLED," in r]
+        if len(rows) >= 2 and float(rows[-1][12]) < 0 and float(rows[-2][12]) < 0:
+            return base_edge + 0.02
+    except Exception:
+        pass
+    return base_edge
+
 class Bot:
     def __init__(self):
         load_dotenv()
@@ -354,16 +373,17 @@ class Bot:
             return
         self.equity = self.broker.equity(self.state)
         self.equity_at = now
-        today = datetime.now(timezone.utc).date().isoformat()
+        today = (datetime.now(ZoneInfo("America/Chicago")) - timedelta(hours=8)).date().isoformat()
         expired = 0 < self.state["halt_until"] <= now
         if expired or (self.state["day"] != today and not self.state["halt_until"]):
             self.state.update(day=today, day_start=self.equity, halt_until=0.0)
             self.save()
-        floor = self.state["day_start"] * (1 - DAILY_LOSS_LIMIT)
+        loss_limit = 0.50 if "demo" in str(self.state_file) else 0.25
+        floor = self.state["day_start"] * (1 - loss_limit)
         if not self.state["halt_until"] and self.state["day_start"] > 0 and self.equity <= floor:
             self.state["halt_until"] = now + HALT_SECONDS
             self.save()
-            self.csv.write("HALT", equity=round(self.equity, 2), note="15% daily loss limit")
+            self.csv.write("HALT", equity=round(self.equity, 2), note=f"{int(loss_limit*100)}% daily loss limit")
 
     def halted(self) -> bool:
         return time.time() < self.state["halt_until"]
@@ -539,13 +559,21 @@ class Bot:
                 if price >= quote["ask"] - 1e-9 or not 0.05 <= price <= 0.95:
                     continue
                 ev = p - price - fee_total(price, 1, self.fee_rate)
-                if ev >= MIN_EDGE:
+                if (close_ts - now) > 660:
+                    return skip(f'studying window ({int(close_ts - now)}s left)')
+                if ev >= adaptive_min_edge(self.csv) and p >= 0.55:
                     candidates.append((ev, side, p, price, quote))
                     break
         if not candidates:
+            self._streak = (ticker, None, 0)
             return skip("EV below 3.5%", bid=book["yes"]["bid"], ask=book["yes"]["ask"])
 
         ev, side, p, price, quote = max(candidates, key=lambda c: c[0])
+        prev_t, prev_s, prev_n = getattr(self, "_streak", (None, None, 0))
+        streak = (prev_n + 1) if (prev_t == ticker and prev_s == side) else 1
+        self._streak = (ticker, side, streak)
+        if streak < 2:
+            return skip(f"confirming {side} ({streak}/3)", ev=round(ev, 4), price=price)
         available = self.broker.available(self.state, self.exchange_index)
         budget = available * kelly_fraction(p, price)
         count = math.floor(min(budget / (price + fee_total(price, 1, self.fee_rate)),
