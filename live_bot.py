@@ -292,7 +292,7 @@ class PriceFeed(threading.Thread):
 
 
 # ---------------------------------------------------------------------- bot
-def adaptive_min_edge(csv_obj, base_edge=MIN_EDGE):
+def adaptive_min_edge(csv_obj, base_edge=0.045):
     try:
         target = csv_obj if isinstance(csv_obj, (str, Path)) else (
             getattr(csv_obj, "path", None) or getattr(csv_obj, "file", None) or getattr(csv_obj, "filename", None)
@@ -526,6 +526,7 @@ class Bot:
         Path("demo_burst.json").write_text(json.dumps(cfg, indent=2))
 
     def decide(self):
+        _bcfg = self._demo_burst_cfg()
         now = time.time()
         minute = int(now // 60)
         if minute == self.last_minute or now % 60 < 2:
@@ -583,7 +584,8 @@ class Bot:
                     return skip(f'studying window ({int(close_ts - now)}s left)')
                 _bcfg = self._demo_burst_cfg()
             _bok = (_bcfg is not None and (_bcfg.get("budget", 0) - _bcfg.get("spent", 0)) > 0.25 and ev >= 0.025 and p >= 0.52 and 0.25 <= price <= 0.65)
-            if (ev >= adaptive_min_edge(self.csv) and p >= 0.55) or _bok:
+            _trend_ok = ((side == "yes" and spot > row["close"]) or (side == "no" and spot < row["close"]))
+                if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and price <= 0.68 and _trend_ok) or _bok:
                     candidates.append((ev, side, p, price, quote))
                     break
         if not candidates:
