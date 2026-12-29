@@ -11,13 +11,13 @@ from live_bot import Bot
 from train_model import fetch_candles, regular_grid, build_features, FEATURES, kelly_fraction, fee_total
 
 load_dotenv(".env", override=True)
-MIN_EDGE = 0.045
+MIN_EDGE = 0.035
 MIN_PROB = 0.62
 
 MODEL_PATH = "btc_hourly_model.joblib"
 LOG_FILE = Path("trades_log_hourly.csv")
 STATE_FILE = Path("bot_state_hourly-demo.json")
-MIN_EDGE = 0.045
+MIN_EDGE = 0.035
 MIN_PROB = 0.50
 FEE_RATE = 0.07
 
@@ -106,7 +106,7 @@ def main():
                 p_no = 1.0 - p_yes
 
                 for side, p, bid, ask in [("yes", p_yes, yb, ya), ("no", p_no, nb, na)]:
-                    if ask < 0.30 or ask > 0.68 or (ask - bid) > 0.04:
+                    if ask < 0.30 or ask > 0.65 or (ask - bid) > 0.04:
                         continue
                     ev = p - ask - fee_total(ask, 1, FEE_RATE)
                     if ev >= adaptive_min_edge(LOG_FILE) and p >= MIN_PROB:
@@ -115,7 +115,7 @@ def main():
 
             if not best:
                 streak = (None, None, 0)
-                log_row("SKIP", ticker=ev_ticker, eq=round(equity, 2), note="no hourly strike >= 4.5% EV")
+                log_row("SKIP", ticker=ev_ticker, eq=round(equity, 2), note="no hourly strike >= 3.5% EV")
                 time.sleep(60)
                 continue
 

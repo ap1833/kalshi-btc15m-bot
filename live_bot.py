@@ -292,7 +292,7 @@ class PriceFeed(threading.Thread):
 
 
 # ---------------------------------------------------------------------- bot
-def adaptive_min_edge(csv_obj, base_edge=0.045):
+def adaptive_min_edge(csv_obj, base_edge=0.035):
     try:
         target = csv_obj if isinstance(csv_obj, (str, Path)) else (
             getattr(csv_obj, "path", None) or getattr(csv_obj, "file", None) or getattr(csv_obj, "filename", None)
@@ -599,9 +599,9 @@ class Bot:
                     _bcfg = self._demo_burst_cfg()
                 _bok = (_bcfg is not None and (_bcfg.get("budget", 0) - _bcfg.get("spent", 0)) > 0.25 and ev >= 0.025 and p >= 0.52 and 0.25 <= price <= 0.65)
                 _scfg = self._demo_scalper_cfg()
-                _sok = (_scfg is not None and (close_ts - now) <= 300 and (now - self.state.get("last_scalp_ts", 0)) >= 8 and ev >= 0.008 and p >= 0.90 and 0.82 <= price <= 0.95)
+                _sok = (_scfg is not None and (close_ts - now) <= 300 and (now - self.state.get("last_scalp_ts", 0)) >= 8 and ev >= 0.008 and p >= 0.90 and 0.82 <= price <= 0.91)
                 _trend_ok = ((side == "yes" and spot > row["close"]) or (side == "no" and spot < row["close"]))
-                if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and price <= 0.68 and _trend_ok) or _bok or _sok:
+                if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and 0.35 <= price <= 0.65 and _trend_ok) or _bok or _sok:
                     candidates.append((ev, side, p, price, quote))
                     break
         if not candidates:
@@ -621,7 +621,7 @@ class Bot:
         elif self._demo_scalper_cfg() is not None:
             budget = min(round(available, 2), round(self.equity * 0.10, 2))
         else:
-            budget = available * kelly_fraction(p, price)
+            budget = min(available * kelly_fraction(p, price), round(self.equity * 0.06, 2))
         count = math.floor(min(budget / (price + fee_total(price, 1, self.fee_rate)),
                                LIQUIDITY_FRACTION * quote["size"]))
         details = {"side": side, "bid": quote["bid"], "ask": quote["ask"],
