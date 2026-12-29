@@ -522,6 +522,18 @@ class Bot:
             return None if time.time() >= cfg.get("expires_at", 0) else cfg
         except Exception: return None
 
+    def _demo_scalper_cfg(self):
+        if "demo-live" not in str(self.state_file):
+            return None
+        sp = Path("demo_scalper.json")
+        if not sp.exists():
+            return None
+        try:
+            cfg = json.loads(sp.read_text())
+            return None if time.time() >= cfg.get("expires_at", 0) else cfg
+        except Exception:
+            return None
+
     def _demo_burst_save(self, cfg):
         Path("demo_burst.json").write_text(json.dumps(cfg, indent=2))
 
@@ -560,7 +572,9 @@ class Bot:
         def skip(note, **extra):
             self.csv.write("SKIP", note=note, **base, **extra)
 
-        if self.state["traded"] == ticker:
+        _scfg = self._demo_scalper_cfg()
+        _mtx = 3 if _scfg is not None else 1
+        if self.state.get("traded") == ticker and self.state.get("trade_count", 1) >= _mtx:
             return skip("already traded this window")
         if now >= close_ts - CANCEL_SECONDS - 10:
             return skip("too close to expiry")
@@ -582,10 +596,12 @@ class Bot:
                 ev = p - price - fee_total(price, 1, self.fee_rate)
                 if (close_ts - now) > 660:
                     return skip(f'studying window ({int(close_ts - now)}s left)')
-                _bcfg = self._demo_burst_cfg()
-            _bok = (_bcfg is not None and (_bcfg.get("budget", 0) - _bcfg.get("spent", 0)) > 0.25 and ev >= 0.025 and p >= 0.52 and 0.25 <= price <= 0.65)
-            _trend_ok = ((side == "yes" and spot > row["close"]) or (side == "no" and spot < row["close"]))
-            if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and price <= 0.68 and _trend_ok) or _bok:
+                    _bcfg = self._demo_burst_cfg()
+                _bok = (_bcfg is not None and (_bcfg.get("budget", 0) - _bcfg.get("spent", 0)) > 0.25 and ev >= 0.025 and p >= 0.52 and 0.25 <= price <= 0.65)
+                _scfg = self._demo_scalper_cfg()
+                _sok = (_scfg is not None and (close_ts - now) <= 240 and ev >= 0.012 and p >= 0.88 and 0.82 <= price <= 0.93)
+                _trend_ok = ((side == "yes" and spot > row["close"]) or (side == "no" and spot < row["close"]))
+                if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and price <= 0.68 and _trend_ok) or _bok or _sok:
                     candidates.append((ev, side, p, price, quote))
                     break
         if not candidates:
@@ -602,6 +618,8 @@ class Bot:
         _bcfg = self._demo_burst_cfg()
         if _bcfg is not None:
             budget = max(0.0, round(_bcfg.get("budget", 0) - _bcfg.get("spent", 0), 2))
+        elif self._demo_scalper_cfg() is not None:
+            budget = round(available * 0.15, 2)
         else:
             budget = available * kelly_fraction(p, price)
         count = math.floor(min(budget / (price + fee_total(price, 1, self.fee_rate)),
@@ -627,6 +645,7 @@ class Bot:
             log.warning("order state uncertain, reconciling: %s", exc)
         self.set_order(order)
         self.csv.write("ORDER", count=count, **details, **base)
+        self.state["trade_count"] = (self.state.get("trade_count", 0) + 1) if self.state.get("traded") == ticker else 1
 
     # ---- main loop
     def run(self):
