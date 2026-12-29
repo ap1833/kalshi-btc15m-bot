@@ -599,7 +599,7 @@ class Bot:
                     _bcfg = self._demo_burst_cfg()
                 _bok = (_bcfg is not None and (_bcfg.get("budget", 0) - _bcfg.get("spent", 0)) > 0.25 and ev >= 0.025 and p >= 0.52 and 0.25 <= price <= 0.65)
                 _scfg = self._demo_scalper_cfg()
-                _sok = (_scfg is not None and (close_ts - now) <= 300 and (now - self.state.get("last_scalp_ts", 0)) >= 8 and ev >= 0.008 and p >= 0.90 and 0.82 <= price <= 0.91)
+                _sok = (_scfg is not None and (close_ts - now) <= 420 and (now - self.state.get("last_scalp_ts", 0)) >= 8 and ev >= 0.008 and p >= 0.80 and 0.72 <= price <= 0.90 and _trend_ok)
                 _trend_ok = ((side == "yes" and spot > row["close"]) or (side == "no" and spot < row["close"]))
                 if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and 0.38 <= price <= 0.68 and _trend_ok) or _bok or _sok:
                     candidates.append((ev, side, p, price, quote))
@@ -612,14 +612,15 @@ class Bot:
         prev_t, prev_s, prev_n = getattr(self, "_streak", (None, None, 0))
         streak = (prev_n + 1) if (prev_t == ticker and prev_s == side) else 1
         self._streak = (ticker, side, streak)
-        if streak < 2:
+        _req_streak = 1 if (self._demo_scalper_cfg() is not None and 0.72 <= price <= 0.90 and p >= 0.80) else 2
+        if streak < _req_streak:
             return skip(f"confirming {side} ({streak}/3)", ev=round(ev, 4), price=price)
         available = self.broker.available(self.state, self.exchange_index)
         _bcfg = self._demo_burst_cfg()
         if _bcfg is not None:
             budget = max(0.0, round(_bcfg.get("budget", 0) - _bcfg.get("spent", 0), 2))
         elif self._demo_scalper_cfg() is not None:
-            budget = min(round(available, 2), round(self.equity * 0.10, 2))
+            budget = min(round(available, 2), round(self.equity * 0.05, 2))
         else:
             budget = min(min(available * kelly_fraction(p, price), round(self.equity * 0.06, 2)), round(self.equity * 0.06, 2))
         count = math.floor(min(budget / (price + fee_total(price, 1, self.fee_rate)),
