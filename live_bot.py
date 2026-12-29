@@ -573,7 +573,7 @@ class Bot:
             self.csv.write("SKIP", note=note, **base, **extra)
 
         _scfg = self._demo_scalper_cfg()
-        _mtx = 3 if _scfg is not None else 1
+        _mtx = 4 if _scfg is not None else 1
         if self.state.get("traded") == ticker and self.state.get("trade_count", 1) >= _mtx:
             return skip("already traded this window")
         if now >= close_ts - CANCEL_SECONDS - 10:
@@ -599,7 +599,7 @@ class Bot:
                     _bcfg = self._demo_burst_cfg()
                 _bok = (_bcfg is not None and (_bcfg.get("budget", 0) - _bcfg.get("spent", 0)) > 0.25 and ev >= 0.025 and p >= 0.52 and 0.25 <= price <= 0.65)
                 _scfg = self._demo_scalper_cfg()
-                _sok = (_scfg is not None and (close_ts - now) <= 240 and ev >= 0.012 and p >= 0.88 and 0.82 <= price <= 0.93)
+                _sok = (_scfg is not None and (close_ts - now) <= 300 and (now - self.state.get("last_scalp_ts", 0)) >= 8 and ev >= 0.008 and p >= 0.90 and 0.82 <= price <= 0.95)
                 _trend_ok = ((side == "yes" and spot > row["close"]) or (side == "no" and spot < row["close"]))
                 if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and price <= 0.68 and _trend_ok) or _bok or _sok:
                     candidates.append((ev, side, p, price, quote))
@@ -619,7 +619,7 @@ class Bot:
         if _bcfg is not None:
             budget = max(0.0, round(_bcfg.get("budget", 0) - _bcfg.get("spent", 0), 2))
         elif self._demo_scalper_cfg() is not None:
-            budget = round(available * 0.15, 2)
+            budget = min(round(available, 2), round(self.equity * 0.10, 2))
         else:
             budget = available * kelly_fraction(p, price)
         count = math.floor(min(budget / (price + fee_total(price, 1, self.fee_rate)),
@@ -646,6 +646,7 @@ class Bot:
         self.set_order(order)
         self.csv.write("ORDER", count=count, **details, **base)
         self.state["trade_count"] = (self.state.get("trade_count", 0) + 1) if self.state.get("traded") == ticker else 1
+        self.state["last_scalp_ts"] = time.time()
 
     # ---- main loop
     def run(self):
