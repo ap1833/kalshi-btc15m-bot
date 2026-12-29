@@ -292,7 +292,7 @@ class PriceFeed(threading.Thread):
 
 
 # ---------------------------------------------------------------------- bot
-def adaptive_min_edge(csv_obj, base_edge=0.035):
+def adaptive_min_edge(csv_obj, base_edge=0.028):
     try:
         target = csv_obj if isinstance(csv_obj, (str, Path)) else (
             getattr(csv_obj, "path", None) or getattr(csv_obj, "file", None) or getattr(csv_obj, "filename", None)
@@ -594,14 +594,14 @@ class Bot:
                 if price >= quote["ask"] - 1e-9 or not 0.05 <= price <= 0.95:
                     continue
                 ev = p - price - fee_total(price, 1, self.fee_rate)
-                if (close_ts - now) > 660:
+                if (close_ts - now) > 780:
                     return skip(f'studying window ({int(close_ts - now)}s left)')
                     _bcfg = self._demo_burst_cfg()
                 _bok = (_bcfg is not None and (_bcfg.get("budget", 0) - _bcfg.get("spent", 0)) > 0.25 and ev >= 0.025 and p >= 0.52 and 0.25 <= price <= 0.65)
                 _scfg = self._demo_scalper_cfg()
                 _sok = (_scfg is not None and (close_ts - now) <= 300 and (now - self.state.get("last_scalp_ts", 0)) >= 8 and ev >= 0.008 and p >= 0.90 and 0.82 <= price <= 0.91)
                 _trend_ok = ((side == "yes" and spot > row["close"]) or (side == "no" and spot < row["close"]))
-                if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and 0.35 <= price <= 0.65 and _trend_ok) or _bok or _sok:
+                if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and 0.38 <= price <= 0.68 and _trend_ok) or _bok or _sok:
                     candidates.append((ev, side, p, price, quote))
                     break
         if not candidates:
