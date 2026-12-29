@@ -150,7 +150,30 @@ def main():
             log_row("ORDER", ticker=tkr, side=side, prob=round(p, 4), bid=bid, ask=ask, price=ask, count=count, ev=round(ev, 4), eq=round(equity, 2), note="hourly demo order")
         except Exception as e:
             log_row("ERROR", note=str(e)[:120])
+        check_settlements(api, state, equity)
         time.sleep(60)
+
+def check_settlements(api, state, equity):
+    seen = set(state.get("settled_tickers", []))
+    try:
+        res = api.request("GET", "/portfolio/settlements", params={"limit": 20})
+        for s in res.get("settlements", []):
+            tk = s.get("ticker", "")
+            if not tk.startswith("KXBTCD-") or tk in seen:
+                continue
+            yc, nc = int(s.get("yes_count", 0)), int(s.get("no_count", 0))
+            side = "yes" if yc > 0 else "no"
+            cnt = yc if yc > 0 else nc
+            cost = (s.get("yes_total_cost", 0) if yc > 0 else s.get("no_total_cost", 0)) / 100.0
+            rev = s.get("revenue", 0) / 100.0
+            pnl = round(rev - cost, 2)
+            px = round(cost / cnt, 4) if cnt else 0
+            log_row("SETTLED", ticker=tk, side=side, price=px, count=cnt, pnl=pnl, equity=round(equity, 2), note=f"result={s.get('market_result', '')}")
+            seen.add(tk)
+        state["settled_tickers"] = list(seen)[-100:]
+        STATE_FILE.write_text(json.dumps(state, indent=2))
+    except Exception:
+        pass
 
 if __name__ == "__main__":
     main()
