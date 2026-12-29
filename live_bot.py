@@ -606,7 +606,7 @@ class Bot:
                     and ev >= 0.008 and p >= 0.80
                     and 0.72 <= price <= 0.90 and _trend_ok)
                 _trend_ok = ((side == "yes" and spot > row["close"]) or (side == "no" and spot < row["close"]))
-                if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and 0.38 <= price <= 0.68 and _trend_ok) or _bok or _sok:
+                if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and 0.35 <= price <= 0.75) or _bok or _sok:
                     candidates.append((ev, side, p, price, quote))
                     break
         if not candidates:
