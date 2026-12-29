@@ -621,7 +621,7 @@ class Bot:
         elif self._demo_scalper_cfg() is not None:
             budget = min(round(available, 2), round(self.equity * 0.10, 2))
         else:
-            budget = min(available * kelly_fraction(p, price), round(self.equity * 0.06, 2))
+            budget = min(min(available * kelly_fraction(p, price), round(self.equity * 0.06, 2)), round(self.equity * 0.06, 2))
         count = math.floor(min(budget / (price + fee_total(price, 1, self.fee_rate)),
                                LIQUIDITY_FRACTION * quote["size"]))
         details = {"side": side, "bid": quote["bid"], "ask": quote["ask"],
