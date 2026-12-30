@@ -292,7 +292,7 @@ class PriceFeed(threading.Thread):
 
 
 # ---------------------------------------------------------------------- bot
-def adaptive_min_edge(csv_obj, base_edge=0.022):
+def 0.028:
     try:
         target = csv_obj if isinstance(csv_obj, (str, Path)) else (
             getattr(csv_obj, "path", None) or getattr(csv_obj, "file", None) or getattr(csv_obj, "filename", None)
@@ -609,7 +609,7 @@ class Bot:
                     and ev >= 0.008 and p >= 0.80
                     and 0.72 <= price <= 0.90 and _trend_ok)
                 _trend_ok = ((side == "yes" and spot > row["close"]) or (side == "no" and spot < row["close"]))
-                if (ev >= adaptive_min_edge(self.csv) and p >= 0.55 and 0.35 <= price <= 0.75) or _bok or _sok:
+                if (ev >= 0.028 and p >= 0.55 and 0.35 <= price <= 0.75) or _bok or _sok:
                     candidates.append((ev, side, p, price, quote))
                     break
         if not candidates:
@@ -620,7 +620,7 @@ class Bot:
         prev_t, prev_s, prev_n = getattr(self, "_streak", (None, None, 0))
         streak = (prev_n + 1) if (prev_t == ticker and prev_s == side) else 1
         self._streak = (ticker, side, streak)
-        _req_streak = 1 if (self._demo_scalper_cfg() is not None and 0.72 <= price <= 0.90 and p >= 0.80) or ev >= 0.10) else 2
+        _req_streak = 1 if (self._demo_scalper_cfg() is not None and 0.72 <= price <= 0.90 and p >= 0.80) else 2
         if streak < _req_streak:
             return skip(f"confirming {side} ({streak}/3)", ev=round(ev, 4), price=price)
         available = self.broker.available(self.state, self.exchange_index)
