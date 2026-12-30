@@ -612,7 +612,7 @@ class Bot:
                     break
         if not candidates:
             self._streak = (ticker, None, 0)
-            return skip("EV below 3.5%", bid=book["yes"]["bid"], ask=book["yes"]["ask"])
+            return skip("EV below 2.8%", bid=book["yes"]["bid"], ask=book["yes"]["ask"])
 
         ev, side, p, price, quote = max(candidates, key=lambda c: c[0])
         prev_t, prev_s, prev_n = getattr(self, "_streak", (None, None, 0))
