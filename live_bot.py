@@ -591,11 +591,8 @@ class Bot:
                 continue
             at_bid = math.floor(quote["bid"] * 100 + 1e-6) / 100
             inside = round(at_bid + 0.01, 2)
-            at_ask = round(quote['ask'], 2)
-            for price in (inside, at_bid, at_ask):
-                if not 0.05 <= price <= 0.95:
-                    continue
-                if price >= at_ask - 1e-9 and (p - fee_total(price, 1, self.fee_rate) - price) < 0.10:
+            for price in (inside, at_bid):               # prefer queue priority
+                if price >= quote["ask"] - 1e-9 or not 0.05 <= price <= 0.95:
                     continue
                 ev = p - price - fee_total(price, 1, self.fee_rate)
                 if (close_ts - now) > 780:
